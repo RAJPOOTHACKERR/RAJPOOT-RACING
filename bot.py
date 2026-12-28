@@ -494,7 +494,21 @@ async def tts_send(message, text):
     fd, path = tempfile.mkstemp(suffix=".mp3")
     os.close(fd)
     try:
-        await edge_tts.Communicate(clean_for_voice(text), "ur-PK-UzmaNeural").save(path)
+        voice_text = clean_for_voice(text)
+        # Roman Urdu ko Urdu script me badlo, warna Urdu voice
+        # alfaaz ghalat parhti hai aur awaz samajh nahi aati.
+        if voice_text and not any("\u0600" <= ch <= "\u06ff" for ch in voice_text):
+            try:
+                voice_text = await gemini(
+                    "Tum sirf Roman Urdu ko Urdu script me likhte ho. "
+                    "Sirf Urdu script wala jumla do, koi extra baat nahi. "
+                    "Naam aur English alfaaz waisay hi rakho.",
+                    [], voice_text, max_tokens=300, temperature=0.2)
+                voice_text = clean_for_voice(voice_text)
+            except Exception:
+                pass
+        await edge_tts.Communicate(voice_text, "ur-PK-UzmaNeural",
+                                   pitch="+6Hz", rate="-5%").save(path)
         with open(path, "rb") as f:
             await message.reply_voice(f)
     finally:
